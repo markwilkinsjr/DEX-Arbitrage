@@ -1,25 +1,17 @@
-require("@nomiclabs/hardhat-waffle");
-require("dotenv").config();
+require("dotenv").config()
+require("@nomicfoundation/hardhat-toolbox")
 
-/**
- * @type import('hardhat/config').HardhatUserConfig
- */
+const privateKey = process.env.PRIVATE_KEY || ""
+
+/** @type import('hardhat/config').HardhatUserConfig */
 module.exports = {
+  solidity: "0.8.18",
   networks: {
-    aurora: {
-      url: `https://mainnet.aurora.dev`,
-      accounts: [process.env.privateKey],
-    },
-    fantom: {
-      url: `https://rpc.ftm.tools/`,
-      accounts: [process.env.privateKey],
-    },
-  },
-  solidity: {
-    compilers: [
-      { version: "0.8.7" },
-      { version: "0.7.6" },
-      { version: "0.6.6" }
-    ]
-  },
+    hardhat: {
+      forking: {
+        url: `https://arb-mainnet.g.alchemy.com/v2/${process.env.ALCHEMY_API_KEY}`,
+        blockNumber: 345636000
+      },
+    }
+  }
 };
