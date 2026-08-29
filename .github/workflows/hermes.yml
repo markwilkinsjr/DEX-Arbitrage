@@ -1,0 +1,64 @@
+name: Hermes Trading Bot
+
+# Runs the dual-DEX arbitrage sweep (scripts/hermes.js) on a schedule.
+# NOTE: GitHub only fires `schedule` triggers on the repository's default
+# branch, and only once this workflow file exists there. Merging this
+# branch is what turns the schedule on - pushing it to a feature branch
+# does not start any trading.
+on:
+  schedule:
+    - cron: '*/10 * * * *'  # every 10 minutes (GitHub's minimum granularity is 5m and timing is best-effort)
+  workflow_dispatch:
+    inputs:
+      network:
+        description: 'Network to sweep'
+        required: true
+        default: 'aurora'
+        type: choice
+        options: [aurora, fantom]
+      dryRun:
+        description: 'Dry run (quote only, no trades submitted)'
+        required: true
+        default: true
+        type: boolean
+
+jobs:
+  sweep:
+    name: Sweep (${{ matrix.network }})
+    runs-on: ubuntu-latest
+    # Skip the other network on a manual run that targets just one; always
+    # run both on a scheduled sweep.
+    if: github.event_name != 'workflow_dispatch' || inputs.network == matrix.network
+    strategy:
+      fail-fast: false
+      matrix:
+        network: [aurora, fantom]
+    # One run per network at a time, queued rather than overlapped, so two
+    # sweeps never submit trades from the same wallet/nonce concurrently.
+    concurrency:
+      group: hermes-${{ matrix.network }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Run Hermes sweep
+        env:
+          privateKey: ${{ secrets.HERMES_PRIVATE_KEY }}
+          HERMES_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dryRun || vars.HERMES_DRY_RUN }}
+          HERMES_MAX_ROUTES: ${{ vars.HERMES_MAX_ROUTES }}
+        run: npx hardhat run scripts/hermes.js --network ${{ matrix.network }}
+
+      - name: Upload route log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hermes-log-${{ matrix.network }}-${{ github.run_id }}
+          path: data/${{ matrix.network }}HermesLog.txt
+          if-no-files-found: ignore

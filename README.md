@@ -37,3 +37,10 @@ npx hardhat run --network aurora .\scripts\deploy.js
 ```
 
 More info and solidity tutorials on my blog at https://jamesbachini.com
+
+## Running unattended in GitHub Actions
+
+See [HERMES.md](./HERMES.md) for `scripts/hermes.js` — a single-pass
+version of the arbitrage sweep meant to run on a schedule via GitHub
+Actions instead of as a long-lived local process, plus the setup and
+safety steps for running it with real funds.
