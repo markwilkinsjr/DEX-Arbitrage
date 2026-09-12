@@ -41,8 +41,23 @@ npx hardhat run --network aurora .\scripts\deploy.js
 `scripts/trade.js` and `scripts/instatrade.js` now log every arbitrage check to
 `data/<network>TradeLog.csv`, and periodic on-chain balance snapshots to
 `data/<network>BalanceLog.csv` (see `scripts/lib/logger.js`). Each row in the
-trade log records the route, trade size, estimated return, and whether the
-opportunity met the configured profit threshold, was executed, or failed.
+trade log records the route, trade size, estimated return, and what happened
+to it.
+
+Before sending a trade, an opportunity that clears `minBasisPointsPerTrade`
+now also gets `estimateGas` called against it and its gas cost priced into
+the base token (`scripts/lib/gas.js`, using the trade's own router's
+`getAmountsOut` to convert from the chain's wrapped native asset — configured
+per network as `nativeWrappedToken` — so no external price feed is needed).
+Only opportunities that are still profitable *after* subtracting that gas
+cost are actually traded. A route is logged as one of:
+
+- `below_threshold` — raw return didn't clear `minBasisPointsPerTrade`
+- `unprofitable_after_gas` — cleared the threshold, but gas would have eaten the profit (skipped)
+- `gas_estimate_failed` — `estimateGas` reverted, i.e. the trade would have failed on-chain (skipped)
+- `gas_unknown` — couldn't price gas in the base token (no derivable pair) — skipped rather than trading blind
+- `opportunity` — profitable net of gas, so it was traded
+- `executed` / `failed` — the actual on-chain result, with real gas used
 
 Once you've let a bot run for a while, summarize what it found with:
 
@@ -52,12 +67,12 @@ node scripts/analyzeProfit.js aurora
 node scripts/analyzeProfit.js fantom
 ```
 
-This reports how many opportunities cleared the profit threshold, how many
-trades executed vs. reverted, the estimated (pre-gas, pre-slippage) profit
-from qualifying opportunities, gas spent, and the realized on-chain balance
-drift since the bot started — i.e. whether the strategy has actually been
-profitable. Figures are in each token's raw on-chain units since no price
-feed is wired in; the bps columns are the decimals-agnostic way to compare
-across tokens.
+This reports how many opportunities cleared the profit threshold vs. were
+actually profitable net of gas, how many trades executed vs. reverted, the
+estimated potential profit (both pre-gas and net-of-gas) from qualifying
+opportunities, gas spent, and the realized on-chain balance drift since the
+bot started — i.e. whether the strategy has actually been profitable.
+Figures are in each token's raw on-chain units since no price feed is wired
+in; the bps columns are the decimals-agnostic way to compare across tokens.
 
 More info and solidity tutorials on my blog at https://jamesbachini.com

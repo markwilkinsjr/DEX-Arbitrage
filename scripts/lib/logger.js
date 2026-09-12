@@ -19,9 +19,14 @@ const appendRow = (filePath, header, cells) => {
   });
 };
 
-const OPPORTUNITY_HEADER = 'timestamp,network,status,router1,router2,token1,token2,tradeSize,amtBack,estProfit,estProfitBps,txHash,gasUsed,gasCostWei,error';
+const OPPORTUNITY_HEADER = 'timestamp,network,status,router1,router2,token1,token2,tradeSize,amtBack,estProfit,estProfitBps,gasEstimate,gasUsed,gasPriceWei,gasCostWei,gasCostInToken1,netProfit,netProfitBps,txHash,error';
 
-// status: 'opportunity' (met profit threshold), 'below_threshold', 'executed', 'failed'
+// status: 'opportunity' (met profit threshold and still profitable net of gas),
+// 'below_threshold' (raw return doesn't clear minBasisPointsPerTrade),
+// 'unprofitable_after_gas' (cleared the threshold but gas would eat the profit),
+// 'gas_estimate_failed' (couldn't estimate gas - trade would likely revert),
+// 'gas_unknown' (couldn't price gas in token1 terms - no direct/derivable pair),
+// 'executed', 'failed'
 const logOpportunity = (network, fields) => {
   const filePath = path.join(dataDir, `${network}TradeLog.csv`);
   appendRow(filePath, OPPORTUNITY_HEADER, [
@@ -36,9 +41,14 @@ const logOpportunity = (network, fields) => {
     fields.amtBack !== undefined ? fields.amtBack.toString() : '',
     fields.estProfit !== undefined ? fields.estProfit.toString() : '',
     fields.estProfitBps !== undefined ? fields.estProfitBps.toString() : '',
-    fields.txHash || '',
+    fields.gasEstimate !== undefined ? fields.gasEstimate.toString() : '',
     fields.gasUsed !== undefined ? fields.gasUsed.toString() : '',
+    fields.gasPriceWei !== undefined ? fields.gasPriceWei.toString() : '',
     fields.gasCostWei !== undefined ? fields.gasCostWei.toString() : '',
+    fields.gasCostInToken1 !== undefined ? fields.gasCostInToken1.toString() : '',
+    fields.netProfit !== undefined ? fields.netProfit.toString() : '',
+    fields.netProfitBps !== undefined ? fields.netProfitBps.toString() : '',
+    fields.txHash || '',
     fields.error || '',
   ]);
 };

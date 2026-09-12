@@ -1,6 +1,7 @@
 {
   "arbContract": "0x00006c6eA30e6167AFfCc5099c59A4E5Bf95E8Ce",
   "minBasisPointsPerTrade": 0,
+  "nativeWrappedToken": "0xC9BdeEd33CD01541e1eeD10f90519d2C06Fe3feB",
   "routers": [
     { "dex": "trisolaris", "address": "0x2CB45Edb4517d5947aFdE3BEAbF95A582506858B" },
     { "dex": "wannaswap", "address": "0xa3a1ef5ae6561572023363862e238afa84c72ef5" },

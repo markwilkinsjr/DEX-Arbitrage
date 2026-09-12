@@ -1,6 +1,7 @@
 const hre = require("hardhat");
 const fs = require("fs");
 const logger = require("./lib/logger");
+const { convertGasCostToToken } = require("./lib/gas");
 require("dotenv").config();
 
 let config,arb,owner,inTrade,balances;
@@ -36,17 +37,17 @@ const lookForDualTrade = async () => {
     const amtBack = returnArray[0];
     const token2 = returnArray[1];
     const token3 = returnArray[2];
-    const token4 = returnArray[4];
+    const token4 = returnArray[3];
     const multiplier = ethers.BigNumber.from(config.minBasisPointsPerTrade+10000);
     const sizeMultiplied = tradeSize.mul(multiplier);
     const divider = ethers.BigNumber.from(10000);
     const profitTarget = sizeMultiplied.div(divider);
-    const isProfitable = amtBack.gt(profitTarget);
+    const meetsThreshold = amtBack.gt(profitTarget);
+    let shouldTrade = false;
     if (!tradeSize.isZero()) {
       const estProfit = amtBack.sub(tradeSize);
       const estProfitBps = estProfit.mul(10000).div(tradeSize);
-      logger.logOpportunity(network, {
-        status: isProfitable ? 'opportunity' : 'below_threshold',
+      const logFields = {
         router1,
         token1: baseAsset,
         token2,
@@ -54,9 +55,44 @@ const lookForDualTrade = async () => {
         amtBack,
         estProfit,
         estProfitBps,
-      });
+      };
+      if (!meetsThreshold) {
+        logFields.status = 'below_threshold';
+      } else {
+        // The raw return clears minBasisPointsPerTrade, but that ignores gas.
+        // Estimate what this 4-hop trade will actually cost to send and only
+        // proceed if the return still beats it.
+        try {
+          const gasEstimate = await arb.connect(owner).estimateGas.instaTrade(router1, baseAsset, token2, token3, token4, tradeSize);
+          const gasPrice = await ethers.provider.getGasPrice();
+          const gasCostWei = gasEstimate.mul(gasPrice);
+          const gasCostInToken1 = await convertGasCostToToken(ethers, config, router1, gasCostWei, baseAsset);
+          logFields.gasEstimate = gasEstimate;
+          logFields.gasPriceWei = gasPrice;
+          logFields.gasCostWei = gasCostWei;
+          if (gasCostInToken1 === null) {
+            // Can't price gas in baseAsset terms - don't assume it's covered.
+            logFields.status = 'gas_unknown';
+          } else {
+            const netProfit = estProfit.sub(gasCostInToken1);
+            logFields.gasCostInToken1 = gasCostInToken1;
+            logFields.netProfit = netProfit;
+            logFields.netProfitBps = netProfit.mul(10000).div(tradeSize);
+            if (netProfit.gt(0)) {
+              logFields.status = 'opportunity';
+              shouldTrade = true;
+            } else {
+              logFields.status = 'unprofitable_after_gas';
+            }
+          }
+        } catch (gasErr) {
+          logFields.status = 'gas_estimate_failed';
+          logFields.error = (gasErr && gasErr.message) || String(gasErr);
+        }
+      }
+      logger.logOpportunity(network, logFields);
     }
-    if (isProfitable) {
+    if (shouldTrade) {
       await dualTrade(router1,baseAsset,token2,token3,token4,tradeSize);
     } else {
       await lookForDualTrade();

@@ -60,35 +60,52 @@ if (trades.length === 0 && balances.length === 0) {
 
 console.log(`\n=== Arbitrage profitability report: ${network} ===\n`);
 
-const opportunities = trades.filter((t) => t.status === 'opportunity');
+const opportunities = trades.filter((t) => t.status === 'opportunity'); // net-of-gas profitable
 const belowThreshold = trades.filter((t) => t.status === 'below_threshold');
+const unprofitableAfterGas = trades.filter((t) => t.status === 'unprofitable_after_gas');
+const gasEstimateFailed = trades.filter((t) => t.status === 'gas_estimate_failed');
+const gasUnknown = trades.filter((t) => t.status === 'gas_unknown');
 const executed = trades.filter((t) => t.status === 'executed');
 const failed = trades.filter((t) => t.status === 'failed');
 
-console.log(`Total checks logged:     ${trades.length}`);
-console.log(`  Met profit threshold:  ${opportunities.length}`);
-console.log(`  Below threshold:       ${belowThreshold.length}`);
-console.log(`Trades executed on-chain: ${executed.length}`);
-console.log(`Trades that reverted/failed: ${failed.length}`);
+console.log(`Total checks logged:          ${trades.length}`);
+console.log(`  Below profit threshold:     ${belowThreshold.length}`);
+console.log(`  Cleared threshold, but gas ate the profit: ${unprofitableAfterGas.length}`);
+console.log(`  Gas estimate failed (would likely revert): ${gasEstimateFailed.length}`);
+console.log(`  Gas cost couldn't be priced in token terms: ${gasUnknown.length}`);
+console.log(`  Profitable net of gas:      ${opportunities.length}`);
+console.log(`Trades executed on-chain:     ${executed.length}`);
+console.log(`Trades that reverted/failed:  ${failed.length}`);
 
-// Estimated profit, grouped by base token, from opportunities that cleared the
-// configured threshold (pre-gas, pre-slippage - the trade may not have actually
-// been sent, e.g. because inTrade was already true).
+// Profit grouped by base token, for opportunities that cleared the configured
+// threshold AND were still profitable after subtracting estimated gas
+// (pre-slippage - the trade may not have actually been sent, e.g. because
+// inTrade was already true).
 const byToken = {};
 opportunities.forEach((o) => {
   const key = o.token1;
-  if (!byToken[key]) byToken[key] = { count: 0, estProfit: 0n };
+  if (!byToken[key]) byToken[key] = { count: 0, estProfit: 0n, netProfit: 0n };
   byToken[key].count += 1;
   try { byToken[key].estProfit += BigInt(o.estProfit || '0'); } catch (e) { /* skip bad row */ }
+  try { byToken[key].netProfit += BigInt(o.netProfit || '0'); } catch (e) { /* skip bad row */ }
 });
 
 if (Object.keys(byToken).length > 0) {
-  console.log(`\nEstimated potential profit (raw token units, pre-gas, pre-slippage):`);
+  console.log(`\nEstimated potential profit, net of gas (raw token units, pre-slippage):`);
   Object.entries(byToken).forEach(([token, stats]) => {
-    console.log(`  ${token}: ${stats.count} qualifying opportunities, sum estProfit = ${stats.estProfit.toString()}`);
+    const gasEaten = stats.estProfit - stats.netProfit;
+    console.log(`  ${token}: ${stats.count} opportunities, sum netProfit = ${stats.netProfit.toString()} (pre-gas would have been ${stats.estProfit.toString()}, gas ate ${gasEaten.toString()})`);
   });
 } else {
-  console.log(`\nNo qualifying opportunities logged yet.`);
+  console.log(`\nNo opportunities were profitable net of gas yet.`);
+}
+
+if (unprofitableAfterGas.length > 0) {
+  let lostToGas = 0n;
+  unprofitableAfterGas.forEach((t) => {
+    try { lostToGas += BigInt(t.estProfit || '0'); } catch (e) { /* skip */ }
+  });
+  console.log(`\n${unprofitableAfterGas.length} trades looked profitable before gas (sum estProfit = ${lostToGas.toString()} raw units) but gas would have wiped that out - correctly skipped.`);
 }
 
 // Gas actually spent on executed + failed transactions.
