@@ -75,4 +75,23 @@ bot started — i.e. whether the strategy has actually been profitable.
 Figures are in each token's raw on-chain units since no price feed is wired
 in; the bps columns are the decimals-agnostic way to compare across tokens.
 
+### Running tally
+
+`analyzeProfit.js` re-reads the whole CSV history every time, which is fine
+for a periodic deep-dive but gets slower as the logs grow. `scripts/lib/logger.js`
+also maintains a small `data/<network>Tally.json` incrementally — updated on
+every single logged check, no re-scanning — so you can check in on live
+progress instantly:
+
+```shell
+node scripts/tally.js aurora
+# or
+node scripts/tally.js fantom
+```
+
+It prints the same kind of breakdown (checks by outcome, net-of-gas profit
+by base token, latest realized balances) straight from that running total.
+Delete the `Tally.json` file if you ever want to reset the running count
+without touching the underlying CSV history.
+
 More info and solidity tutorials on my blog at https://jamesbachini.com

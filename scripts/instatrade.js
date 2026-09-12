@@ -50,6 +50,7 @@ const lookForDualTrade = async () => {
       const logFields = {
         router1,
         token1: baseAsset,
+        sym1: balances[baseAsset].sym,
         token2,
         tradeSize,
         amtBack,
@@ -116,7 +117,7 @@ const dualTrade = async (router1,baseAsset,token2,token3,token4,tradeSize) => {
     const gasPrice = receipt.effectiveGasPrice || tx.gasPrice;
     logger.logOpportunity(network, {
       status: 'executed',
-      router1, token1: baseAsset, token2,
+      router1, token1: baseAsset, sym1: balances[baseAsset].sym, token2,
       tradeSize,
       txHash: receipt.transactionHash,
       gasUsed: receipt.gasUsed,
@@ -128,7 +129,7 @@ const dualTrade = async (router1,baseAsset,token2,token3,token4,tradeSize) => {
     console.log(e);
     logger.logOpportunity(network, {
       status: 'failed',
-      router1, token1: baseAsset, token2,
+      router1, token1: baseAsset, sym1: balances[baseAsset].sym, token2,
       tradeSize,
       error: (e && e.message) || String(e),
     });
