@@ -36,4 +36,28 @@ Finally to recover any funds use the script.
 npx hardhat run --network aurora .\scripts\deploy.js
 ```
 
+## Profitability logging
+
+`scripts/trade.js` and `scripts/instatrade.js` now log every arbitrage check to
+`data/<network>TradeLog.csv`, and periodic on-chain balance snapshots to
+`data/<network>BalanceLog.csv` (see `scripts/lib/logger.js`). Each row in the
+trade log records the route, trade size, estimated return, and whether the
+opportunity met the configured profit threshold, was executed, or failed.
+
+Once you've let a bot run for a while, summarize what it found with:
+
+```shell
+node scripts/analyzeProfit.js aurora
+# or
+node scripts/analyzeProfit.js fantom
+```
+
+This reports how many opportunities cleared the profit threshold, how many
+trades executed vs. reverted, the estimated (pre-gas, pre-slippage) profit
+from qualifying opportunities, gas spent, and the realized on-chain balance
+drift since the bot started — i.e. whether the strategy has actually been
+profitable. Figures are in each token's raw on-chain units since no price
+feed is wired in; the bps columns are the decimals-agnostic way to compare
+across tokens.
+
 More info and solidity tutorials on my blog at https://jamesbachini.com

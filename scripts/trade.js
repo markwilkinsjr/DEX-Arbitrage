@@ -1,5 +1,6 @@
 const hre = require("hardhat");
 const fs = require("fs");
+const logger = require("./lib/logger");
 require("dotenv").config();
 
 let config,arb,owner,inTrade,balances;
@@ -58,7 +59,23 @@ const lookForDualTrade = async () => {
     if (!config.routes.length > 0) {
       fs.appendFile(`./data/${network}RouteLog.txt`, `["${targetRoute.router1}","${targetRoute.router2}","${targetRoute.token1}","${targetRoute.token2}"],`+"\n", function (err) {});
     }
-    if (amtBack.gt(profitTarget)) {
+    const isProfitable = amtBack.gt(profitTarget);
+    if (!tradeSize.isZero()) {
+      const estProfit = amtBack.sub(tradeSize);
+      const estProfitBps = estProfit.mul(10000).div(tradeSize);
+      logger.logOpportunity(network, {
+        status: isProfitable ? 'opportunity' : 'below_threshold',
+        router1: targetRoute.router1,
+        router2: targetRoute.router2,
+        token1: targetRoute.token1,
+        token2: targetRoute.token2,
+        tradeSize,
+        amtBack,
+        estProfit,
+        estProfitBps,
+      });
+    }
+    if (isProfitable) {
       await dualTrade(targetRoute.router1,targetRoute.router2,targetRoute.token1,targetRoute.token2,tradeSize);
     } else {
       await lookForDualTrade();
@@ -78,11 +95,26 @@ const dualTrade = async (router1,router2,baseToken,token2,amount) => {
     inTrade = true;
     console.log('> Making dualTrade...');
     const tx = await arb.connect(owner).dualDexTrade(router1, router2, baseToken, token2, amount); //{ gasPrice: 1000000000003, gasLimit: 500000 }
-    await tx.wait();
+    const receipt = await tx.wait();
+    const gasPrice = receipt.effectiveGasPrice || tx.gasPrice;
+    logger.logOpportunity(network, {
+      status: 'executed',
+      router1, router2, token1: baseToken, token2,
+      tradeSize: amount,
+      txHash: receipt.transactionHash,
+      gasUsed: receipt.gasUsed,
+      gasCostWei: gasPrice ? receipt.gasUsed.mul(gasPrice) : undefined,
+    });
     inTrade = false;
     await lookForDualTrade();
   } catch (e) {
     console.log(e);
+    logger.logOpportunity(network, {
+      status: 'failed',
+      router1, router2, token1: baseToken, token2,
+      tradeSize: amount,
+      error: (e && e.message) || String(e),
+    });
     inTrade = false;
     await lookForDualTrade();
   }
@@ -118,8 +150,16 @@ const logResults = async () => {
     const assetToken = await interface.attach(asset.address);
     balances[asset.address].balance = await assetToken.balanceOf(config.arbContract);
     const diff = balances[asset.address].balance.sub(balances[asset.address].startBalance);
-    const basisPoints = diff.mul(10000).div(balances[asset.address].startBalance);
+    const basisPoints = balances[asset.address].startBalance.isZero() ? ethers.BigNumber.from(0) : diff.mul(10000).div(balances[asset.address].startBalance);
     console.log(`#  ${asset.sym}: ${basisPoints.toString()}bps`);
+    logger.logBalance(network, {
+      sym: asset.sym,
+      address: asset.address,
+      balance: balances[asset.address].balance,
+      startBalance: balances[asset.address].startBalance,
+      diff,
+      bps: basisPoints,
+    });
   }
 }
 
